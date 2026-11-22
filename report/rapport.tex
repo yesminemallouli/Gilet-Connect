@@ -1,0 +1,838 @@
+% =====================================================================
+%  Smart Vest : conception système d'un gilet connecté
+%  Wearable Technology - ESPRIM - 5e année GEET - S1 2026/2027
+%  Compilation : latexmk -pdf rapport.tex
+% =====================================================================
+\documentclass[10pt,a4paper]{article}
+
+% ---------- Encodage, langue, polices ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{microtype}
+
+% ---------- Mise en page ----------
+\usepackage[a4paper,margin=1.9cm,headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf,justification=centering]{caption}
+\setlist{itemsep=2pt,topsep=3pt,parsep=0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+% ---------- Tableaux, maths, figures ----------
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{babel,positioning,arrows.meta,calc}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---------- Résultats générés par run_axe2.py et calculs.py ----------
+\graphicspath{{../simulation/python/resultats/}}
+\input{../simulation/python/resultats/macros_axe2.tex}
+\input{../simulation/python/resultats/macros_bilan.tex}
+
+% ---------- Couleurs et liens ----------
+\definecolor{esprim}{RGB}{200,30,45}
+\definecolor{bleu}{RGB}{30,70,130}
+\usepackage[colorlinks=true,linkcolor=bleu,urlcolor=bleu,citecolor=bleu]{hyperref}
+
+% ---------- En-tête / pied de page ----------
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Wearable Technology --- Smart Vest}
+\rhead{\small ESPRIM \textbullet{} 2026/2027}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ---------- Titres de sections ----------
+\usepackage{titlesec}
+\titleformat{\section}{\large\bfseries\color{bleu}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{2pt}
+
+\hypersetup{pdftitle={Conception système d'un gilet connecté - Profil B, Axe 2},
+            pdfauthor={Yesmine Mallouli}}
+
+\begin{document}
+
+% =====================================================================
+%  EN-TÊTE DU RAPPORT
+% =====================================================================
+\begin{center}
+  {\Large\bfseries Conception système d'un gilet connecté\\[2pt]
+   pour sportif de haut niveau}\\[6pt]
+  {\large Smart Textile, Edge AI \& Télécoms RF}\\[8pt]
+  \textbf{Profil B} (sport collectif à haute intensité)
+  \;+\; \textbf{Axe 2} (filtrage et TinyML frugal)\\[8pt]
+  \small
+  Yesmine Mallouli --- 5\textsuperscript{e} année Génie Électronique Embarqué et Télécoms\\
+  ESPRIM, année universitaire 2026/2027, semestre 1 --- Enseignant : Anis Kammoun\\
+  Module \emph{Wearable Technology} --- Mini-projet (travail à la maison)
+\end{center}
+\vspace{2pt}
+\hrule
+\vspace{6pt}
+
+% =====================================================================
+%  1. FICHE SYNOPTIQUE ET CAHIER DES CHARGES
+% =====================================================================
+\section{Fiche synoptique et cahier des charges}
+
+\subsection{Fiche synoptique}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{3.4cm}Y@{}}
+\toprule
+Application & Sport collectif à haute intensité (football, rugby) --- profil B \\
+Produit & Gilet connecté avec pod électronique amovible placé entre les omoplates \\
+Mesures & ECG (1 dérivation), température cutanée, respiration, mouvement (IMU 6 axes et accéléromètre $\pm 200$\,g) \\
+Traitement embarqué & Détection locale des impacts ; ECG débruité malgré les artefacts de mouvement (axe d'innovation) \\
+Liaison & Sans fil vers une base de touche, pour 15 à 22 joueurs simultanés (technologie justifiée en section~5) \\
+Axe d'innovation & Axe 2 : comparaison d'un filtre adaptatif LMS et d'un auto-encodeur léger quantifié INT8 \\
+Métriques clés & Masse $<60$\,g \textbullet{} autonomie 8\,h \textbullet{} alerte d'impact $<100$\,ms \textbullet{} IP67 \\
+\bottomrule
+\end{tabularx}
+\caption{Fiche synoptique du projet.}
+\label{tab:synoptique}
+\end{table}
+
+\subsection{Contexte}
+
+Le gilet est destiné à des joueurs de sport collectif à haute intensité (football, rugby), en match (90\,min) comme à l'entraînement, soit environ 2\,h avec l'échauffement. Il est soumis à des chocs, à des accélérations brutales, à la transpiration et à la pluie. Il mesure l'ECG, la température cutanée, la respiration et le mouvement, détecte localement les impacts (Edge AI) et transmet les alertes en temps réel à une base de touche pour 15 à 22 joueurs simultanés.
+
+\subsection{Exigences fonctionnelles}
+
+Les valeurs du tableau~\ref{tab:exigences} sont des cibles de conception, justifiées par le contexte ci-dessus et reprises dans les sections suivantes (bilan énergétique, budget de latence, schéma bloc).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{3.2cm}YY@{}}
+\toprule
+\textbf{ID} & \textbf{Exigence} & \textbf{Cible} & \textbf{Justification} & \textbf{Vérification} \\
+\midrule
+EX-01 & Autonomie & $\geq 4$\,h garanties, cible 8\,h & Match, échauffement et marge & Bilan énergétique, test de décharge \\
+EX-02 & Masse du pod & $<60$\,g & Imposée par l'énoncé ; limite l'inertie lors des chocs & Pesée \\
+EX-03 & Étanchéité & IP67 & Sueur, pluie, nettoyage & Essai selon CEI 60529 \\
+EX-04 & Détection d'impact & Seuil réglable (8 à 10\,g), latence $<100$\,ms & Alerter rapidement le staff médical & Banc de choc, mesure de latence \\
+EX-05 & Plage d'accélération & $\pm16$\,g (IMU) et $\pm200$\,g (accéléromètre dédié) & Une IMU standard sature lors des chocs de rugby & Datasheet, essai de choc \\
+EX-06 & Latence de liaison & $<50$\,ms, 15 à 22 joueurs & Suivi de l'équipe en temps réel & Budget de latence, simulation \\
+EX-07 & Tenue aux chocs & Essai de type CEI 60068-2-27 & Plaquages, chutes, contacts & Essai mécanique \\
+EX-08 & Qualité de l'ECG & Gain de SNR $\geq 6$\,dB, complexes QRS conservés & Fréquence cardiaque exploitable malgré les artefacts (axe 2) & Simulation Python (NLMS et auto-encodeur) \\
+EX-09 & SAR & $<2$\,W/kg & Imposé par l'énoncé & Calcul à partir de la puissance émise \\
+\bottomrule
+\end{tabularx}
+\caption{Exigences fonctionnelles du gilet connecté (profil B).}
+\label{tab:exigences}
+\end{table}
+
+\subsection{Facteur humain}
+
+\begin{itemize}
+  \item \textbf{Position du pod} : entre les omoplates, zone peu exposée au contact direct et déjà utilisée par les gilets GPS sportifs.
+  \item \textbf{Aucun point dur} sur le sternum ni sur les zones d'appui (protections d'épaules en rugby) : bords arrondis, pod fin et encapsulé.
+  \item \textbf{Tissu respirant et élastique} : la bande thoracique maintient un contact permanent des électrodes sèches.
+  \item \textbf{Transpiration} : elle améliore le contact des électrodes, mais elle doit rester sans effet sur les pistes et les connexions (étanchéité, pistes protégées).
+  \item \textbf{Frottements et mobilité} : coutures plates, mobilité libre des épaules, compatibilité avec le maillot et les protections.
+\end{itemize}
+
+\subsection{Arbitrage SWaP-C}
+
+Augmenter la capacité de la batterie améliore l'autonomie, mais accroît la masse du pod et son inertie lors des chocs, ainsi que le coût. Le compromis retenu est une batterie Li-Po de 150 à 200\,mAh (environ 4\,g) : elle couvre largement un match (cible de 8\,h) tout en laissant le pod très en dessous de 60\,g.
+
+% =====================================================================
+%  2. ARCHITECTURE SYSTÈME ET SCHÉMA BLOC
+% =====================================================================
+\section{Architecture système et schéma bloc}
+
+La figure~\ref{fig:schema} présente l'architecture fonctionnelle. Le textile porte les électrodes, le capteur de respiration et le patch de température ; le pod amovible regroupe l'acquisition, le calcul, la radio et l'alimentation.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  bl/.style={draw, rounded corners=1.5pt, minimum height=8mm, text width=22mm, align=center, font=\scriptsize, fill=white},
+  an/.style={-{Stealth[length=1.6mm]}, thick, orange!85!black},
+  dg/.style={-{Stealth[length=1.6mm]}, thick, blue!70!black},
+  pw/.style={-{Stealth[length=1.6mm]}, thick, red!70!black},
+  rf/.style={-{Stealth[length=1.6mm]}, thick, green!50!black, dashed},
+  lab/.style={font=\tiny, fill=white, inner sep=1pt}]
+  % zones
+  \draw[dashed, fill=yellow!8] (0,-0.2) rectangle (3.2,8.9);
+  \node[font=\scriptsize\bfseries, anchor=north] at (1.6,8.8) {TEXTILE (lavable)};
+  \draw[dashed, fill=blue!4] (4.6,-0.2) rectangle (15.2,8.9);
+  \node[font=\scriptsize\bfseries, anchor=north west] at (4.7,8.8) {POD ÉLECTRONIQUE AMOVIBLE ($<60$\,g, IP67)};
+  \draw[fill=gray!15] (3.45,0.2) rectangle (4.15,8.4);
+  \node[rotate=90, font=\tiny] at (3.8,4.3) {Connecteur magnétique (8 à 10 contacts)};
+  % textile
+  \node[bl] (T1) at (1.6,7.5) {Électrodes sèches ECG\\(2, fil argenté)};
+  \node[bl] (T2) at (1.6,3.6) {Bande d'élongation thoracique};
+  \node[bl] (T3) at (1.6,1.5) {Patch cutané\\\textbf{TMP117}\\(température)};
+  % chaîne ECG et capteurs SPI
+  \node[bl] (P1) at (6.0,7.5) {Protection ESD\\+ filtre RC};
+  \node[bl] (P3) at (8.9,7.5) {\textbf{MAX30003}\\AFE ECG, 18 bits\\filtre 0,5--40\,Hz};
+  \node[bl] (P4) at (8.9,6.1) {\textbf{\mbox{ICM-42688-P}}\\IMU 6 axes, 100\,Hz};
+  \node[bl] (P5) at (8.9,4.8) {\textbf{ADXL375}\\$\pm200$\,g, 400\,Hz};
+  \node[draw, fill=blue!10, minimum width=4mm, minimum height=3.6cm, inner sep=0] (BUS) at (10.9,6.1) {\rotatebox{90}{\tiny Bus SPI (3 CS)}};
+  \node[bl] (P2) at (6.0,3.6) {Pont + ampli d'instrumentation (respiration)};
+  % MCU
+  \node[bl, text width=27mm, minimum height=3.4cm, fill=red!10, draw=red!60!black, thick] (MCU) at (13.0,5.6)
+       {\textbf{MCU nRF5340}\\Cortex-M33 + cœur réseau BLE\\[2pt] Edge AI : NLMS, auto-encodeur, détection d'impact\\[2pt] Horodatage (timer matériel)};
+  \node[bl, text width=20mm] (DBG) at (13.0,8.1) {Debug UART / SWD};
+  % alimentation
+  \node[bl, fill=red!6] (CHG) at (6.0,1.5) {Contacts de charge (5\,V)};
+  \node[bl, fill=red!6] (PMIC) at (8.9,1.5) {\textbf{PMIC}\\charge CC/CV,\\protections};
+  \node[bl, fill=red!6] (BAT) at (8.9,0.3) {Batterie Li-Po 150 à 200\,mAh};
+  \node[bl, fill=red!6, text width=36mm] (R33) at (13.0,1.9) {\textbf{Rail 3,3 V} : nRF5340, ICM-42688-P, ADXL375, TMP117};
+  \node[bl, fill=red!6, text width=36mm] (R18) at (13.0,0.6) {\textbf{Rail 1,8 V} : MAX30003 (analogique)};
+  % radio
+  \node[bl, fill=green!8, text width=26mm] (ANT) at (17.2,5.6) {\textbf{Antenne textile}\\patch 2,45\,GHz\\feutre + plan de masse};
+  \node[bl, fill=green!8, text width=26mm] (BASE) at (17.2,3.4) {\textbf{Base de touche} BLE 5.4};
+  % liaisons analogiques
+  \draw[an] (T1.east) -- node[lab, above] {diff.} (P1.west);
+  \draw[an] (P1.east) -- (P3.west);
+  \draw[an] (T2.east) -- (P2.west);
+  \draw[an] (P2.east) -| (12.4,3.9);
+  \node[lab] at (9.8,3.6) {analogique vers ADC};
+  % liaisons numériques
+  \draw[dg] (P3.east) -- (10.7,7.5);
+  \draw[dg] (P4.east) -- (10.7,6.1);
+  \draw[dg] (P5.east) -- (10.7,4.8);
+  \draw[dg] (11.1,6.1) -- node[lab, above] {SPI} (MCU.west |- 11.5,6.1);
+  \draw[dg] (T3.east) -| (4.4,2.75) -- (13.6,2.75) -- (13.6,3.9);
+  \node[lab] at (8.0,2.75) {I2C};
+  \draw[dg, <->] (DBG.south) -- (MCU.north);
+  % alimentation
+  \draw[pw] (CHG.east) -- (PMIC.west);
+  \draw[pw, <->] (BAT.north) -- (PMIC.south);
+  \draw[pw] (PMIC.east) -- ++(0.4,0) |- (R33.west);
+  \draw[pw] (PMIC.east) -- ++(0.4,0) |- (R18.west);
+  % radio
+  \draw[rf] (MCU.east) -- node[lab, above] {RF 50\,$\Omega$} (ANT.west);
+  \draw[rf] (ANT.south) -- node[lab, right] {BLE 5.4} (BASE.north);
+\end{tikzpicture}}
+\caption{Schéma bloc fonctionnel. Orange : analogique ; bleu : numérique ; rouge : alimentation ; vert pointillé : radio.}
+\label{fig:schema}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.2cm}Y@{}}
+\toprule
+\textbf{Liaison} & \textbf{Nature} & \textbf{Caractéristiques} \\
+\midrule
+Électrodes vers AFE & Analogique différentielle & 2 électrodes et référence, protection ESD et filtre RC \\
+AFE, IMU, ADXL375 vers MCU & SPI partagé & 3 sélections de puce (CS), 3 lignes \emph{Data Ready}, 4 à 8\,MHz \\
+TMP117 vers MCU & I2C & 400\,kHz, sur le patch cutané \\
+Respiration vers MCU & Analogique & Pont et ampli, ADC du MCU, 25\,Hz \\
+Alimentation & Li-Po 3,7\,V & PMIC, rail 3,3\,V (numérique, IMU, ADXL375, TMP117) et rail 1,8\,V (MAX30003) \\
+Radio & RF 50\,$\Omega$ & nRF5340, antenne patch, base de touche en BLE 5.4 \\
+\bottomrule
+\end{tabularx}
+\caption{Interfaces matérielles.}
+\label{tab:interfaces}
+\end{table}
+
+\section{Instrumentation et chaîne d'acquisition}
+
+\subsection{Choix des capteurs}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.7cm}l>{\raggedright\arraybackslash}p{1.2cm}Y@{}}
+\toprule
+\textbf{Grandeur} & \textbf{Composant} & \textbf{Interface} & \textbf{Fréq. (Hz)} & \textbf{Justification} \\
+\midrule
+ECG (1 dérivation) & MAX30003 \cite{max30003} & SPI & 256 & AFE ECG basse consommation, ADC 18 bits, haute impédance d'entrée, détection de décrochage d'électrode \\
+IMU 6 axes & ICM-42688-P \cite{icm42688} & SPI & 100 & Mouvement et cadence ; référence de mouvement du filtre adaptatif (axe 2) \\
+Accélération forte & ADXL375 \cite{adxl375} ($\pm200$\,g) & SPI & 400 & L'IMU sature à $\pm16$\,g, trop bas pour un choc de rugby \\
+Température cutanée & TMP117 \cite{tmp117} & I2C & 1 & Précision de l'ordre de $\pm0{,}1$\,\textdegree C, 16 bits \\
+Respiration & Bande d'élongation thoracique & ADC & 25 & Fréquence respiratoire, indicateur d'effort \\
+\bottomrule
+\end{tabularx}
+\caption{Capteurs retenus pour le gilet.}
+\label{tab:capteurs}
+\end{table}
+
+Une IMU à 6 axes suffit : un magnétomètre (9 axes) n'apporte que l'orientation absolue, qui n'est pas nécessaire ici. Le MAX30003 propose des fréquences d'échantillonnage de 128, 256 et 512\,Hz ; on retient 256\,Hz. Les enregistrements MIT-BIH (360\,Hz) utilisés pour l'axe d'innovation sont ré-échantillonnés à 256\,Hz pour rester cohérents avec le matériel.
+
+\subsection{Intégration textile}
+
+\begin{itemize}
+  \item \textbf{Électrodes sèches} : tissu ou fil conducteur argenté (type Shieldex), d'environ $2\times4$\,cm, placées sur le thorax dans une bande élastique qui assure la pression de contact. Sans gel, l'impédance de contact est élevée, d'où le choix d'un AFE à très haute impédance d'entrée.
+  \item \textbf{Pistes conductrices} : fil argenté cousu en serpentin vers le pod, avec décharge de traction à la connexion. Les pistes sont courtes, et les conducteurs aller et retour sont rapprochés pour limiter le bruit capté.
+  \item \textbf{Capteur de respiration} : bande élastique conductrice autour du bas du thorax, dont la résistance varie avec l'élongation.
+  \item \textbf{Capteur de température} : sur un patch au contact de la peau, isolé thermiquement du pod qui chauffe légèrement, afin de ne pas biaiser la mesure. La température cutanée est inférieure à la température centrale, ce qui constitue une limite de la mesure.
+\end{itemize}
+
+\subsection{Conditionnement analogique}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners=2pt, minimum height=9mm, minimum width=27mm,
+               text width=26mm, align=center, font=\scriptsize, fill=bleu!8},
+  fleche/.style={-{Stealth[length=2mm]}, thick},
+  node distance=7mm]
+  % Chaîne ECG
+  \node[bloc] (e1) {Électrodes sèches textiles};
+  \node[bloc, right=of e1] (e2) {Protection ESD + filtre RC d'entrée};
+  \node[bloc, right=of e2] (e3) {AFE MAX30003 (gain, CMRR, filtre, ADC 18 bits)};
+  \node[bloc, right=of e3, fill=esprim!10] (e4) {MCU (nRF5340)};
+  \draw[fleche] (e1) -- (e2);
+  \draw[fleche] (e2) -- (e3);
+  \draw[fleche] (e3) -- node[above, font=\scriptsize] {SPI} (e4);
+  % Chaîne respiration
+  \node[bloc, below=8mm of e1] (r1) {Bande d'élongation thoracique};
+  \node[bloc, right=of r1] (r2) {Pont de Wheatstone + ampli d'instrumentation};
+  \node[bloc, right=of r2] (r3) {Filtre passe-bas ($\approx1$\,Hz)};
+  \node[bloc, right=of r3, fill=esprim!10] (r4) {ADC du MCU};
+  \draw[fleche] (r1) -- (r2);
+  \draw[fleche] (r2) -- (r3);
+  \draw[fleche] (r3) -- (r4);
+\end{tikzpicture}
+\caption{Chaînes d'acquisition de l'ECG (haut) et de la respiration (bas).}
+\label{fig:chaines}
+\end{figure}
+
+\textbf{Chaîne ECG.} Les points suivants sont à justifier avec les valeurs de la datasheet \cite{max30003}.
+\begin{itemize}
+  \item \textbf{Amplitude} : l'ECG vaut environ 0,5 à 2\,mV, alors que les artefacts de mouvement peuvent atteindre plusieurs mV. Un gain réglable dans l'AFE évite la saturation.
+  \item \textbf{CMRR} : le bruit ambiant et le mouvement arrivent en mode commun sur les deux électrodes ; l'AFE doit donc présenter un CMRR élevé (de l'ordre de 100\,dB).
+  \item \textbf{Bande passante} : 0,5 à 40\,Hz pour une surveillance (ni dérive de ligne de base, ni bruit musculaire haute fréquence).
+  \item \textbf{Polarisation de mode commun} : circuit de type DRL ou tension de polarisation, selon les ressources de l'AFE.
+  \item \textbf{Anti-repliement} : assuré par le sur-échantillonnage de l'ADC sigma-delta, sans filtre analogique externe d'ordre élevé.
+\end{itemize}
+
+\textbf{Chaîne respiration.} La fréquence respiratoire varie d'environ 0,2\,Hz au repos à 1\,Hz à l'effort ; une fréquence d'échantillonnage de 25\,Hz est donc largement suffisante.
+
+\subsection{Acquisition synchrone}
+
+L'énoncé impose une acquisition synchrone des données physiologiques et biomécaniques. La stratégie retenue est la suivante :
+\begin{itemize}
+  \item chaque capteur SPI envoie une interruption \emph{Data Ready} au MCU ;
+  \item le MCU horodate chaque échantillon avec un même timer matériel (résolution inférieure à la milliseconde) ;
+  \item les échantillons sont placés dans des tampons circulaires (FIFO) avant le traitement.
+\end{itemize}
+
+\subsection{Budget de données}
+
+Le débit brut est donné par $D=\sum_i f_i\, n_i\, b_i$, où $f_i$ est la fréquence d'échantillonnage, $n_i$ le nombre d'axes et $b_i$ le nombre d'octets par échantillon.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Flux} & \textbf{Calcul} & \textbf{Débit (octets/s)} \\
+\midrule
+ECG & $256 \times 1 \times 3$ & 768 \\
+IMU & $100 \times 6 \times 2$ & 1\,200 \\
+Accéléromètre $\pm200$\,g & $400 \times 3 \times 2$ & 2\,400 \\
+Respiration & $25 \times 1 \times 2$ & 50 \\
+Température & $1 \times 1 \times 2$ & 2 \\
+\midrule
+\textbf{Total brut} & & \textbf{4\,420 ($\approx 35$\,kbit/s)} \\
+\bottomrule
+\end{tabular}
+\caption{Budget de données brutes.}
+\label{tab:debit}
+\end{table}
+
+Ce débit tient en BLE, mais transmettre tout le signal brut coûterait de l'énergie et saturerait la liaison avec 15 à 22 joueurs. L'Edge AI se justifie donc : le traitement est local, et seuls les alertes et les indicateurs (fréquence cardiaque, HRV, impact) sont transmis.
+
+\subsection{Bus d'interconnexion}
+
+\begin{itemize}
+  \item \textbf{SPI partagé} : MAX30003, ICM-42688-P et ADXL375, avec une broche de sélection (CS) par composant.
+  \item \textbf{I2C} : TMP117.
+  \item \textbf{ADC interne} : capteur de respiration.
+  \item \textbf{Interruptions} : signal \emph{Data Ready} de chacun des trois capteurs SPI.
+\end{itemize}
+
+% =====================================================================
+%  4 à 8 : SECTIONS À COMPLÉTER
+% =====================================================================
+\section{Architecture électronique et pipeline Edge AI}
+
+\subsection{Choix de la cible matérielle}
+
+Le tableau~\ref{tab:mcu} compare quatre cibles proposées par l'énoncé \cite{nrf5340,stm32u5,stm32n6,esp32s3}.
+% Vérifier chaque valeur dans les datasheets avant la remise.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{2.6cm}YYYY@{}}
+\toprule
+ & \textbf{nRF5340} & \textbf{STM32U5} & \textbf{STM32N6} & \textbf{ESP32-S3} \\
+\midrule
+Cœur & 2 $\times$ Cortex-M33 (128 / 64 MHz) & Cortex-M33 (160 MHz) & Cortex-M55 (800 MHz) & 2 $\times$ Xtensa LX7 (240 MHz) \\
+RAM / Flash & 512 ko / 1 Mo (cœur applicatif) & jusqu'à 786 ko / 2 Mo & 4,2 Mo / flash externe & 512 ko / flash externe \\
+Radio BLE & Intégrée & Aucune & Aucune & Intégrée (et Wi-Fi) \\
+Accélération IA & Non (FPU et DSP) & Non & NPU & Instructions vectorielles \\
+Consommation & Faible & Très faible & Élevée & Moyenne à élevée \\
+Verdict & \textbf{Retenu} & MCU et radio séparés & Surdimensionné & Trop gourmand \\
+\bottomrule
+\end{tabularx}
+\caption{Comparaison des cibles matérielles.}
+\label{tab:mcu}
+\end{table}
+
+Le \textbf{nRF5340} est retenu pour les raisons suivantes.
+\begin{itemize}
+  \item \textbf{Radio BLE intégrée} : un seul composant assure le calcul et la liaison, ce qui réduit la masse, la surface de carte et le courant de veille.
+  \item \textbf{Cœur réseau dédié} : la pile BLE s'exécute sur le second cœur et ne perturbe pas le temps réel du cœur applicatif, ce qui protège la latence de détection d'impact.
+  \item \textbf{Cortex-M33 avec FPU et instructions DSP} : adapté au filtre NLMS, à la FFT et aux noyaux INT8 de type CMSIS-NN.
+  \item \textbf{Mémoire suffisante} : 512\,ko de RAM, très au-dessus des besoins estimés (tableau~\ref{tab:cout}).
+  \item \textbf{Pas de NPU nécessaire} : le modèle retenu pour l'axe d'innovation compte environ 3\,000 paramètres. Un NPU, comme celui du STM32N6, augmenterait la consommation et le coût sans bénéfice ici.
+\end{itemize}
+
+\textbf{Quantification.} Les modèles sont quantifiés en INT8 après entraînement (poids et activations, jeu de calibration représentatif). Cela divise la taille des poids par quatre par rapport au flottant 32 bits et permet d'utiliser les instructions DSP du cœur. L'effet de la quantification sur la qualité du débruitage (perte de SNR) est mesuré en section~7.
+
+\subsection{Pipelines de traitement embarqué}
+
+Deux pipelines s'exécutent en parallèle (figure~\ref{fig:pipelines}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners=2pt, minimum height=11mm, minimum width=29mm,
+               text width=28mm, align=center, font=\scriptsize, fill=bleu!8},
+  sortie/.style={bloc, fill=esprim!10},
+  fleche/.style={-{Stealth[length=2mm]}, thick},
+  node distance=4mm]
+  % Pipeline impact
+  \node[bloc] (a1) {ADXL375 (400\,Hz) et IMU};
+  \node[bloc, right=of a1] (a2) {Fenêtrage 100\,ms et norme $|a|$};
+  \node[bloc, right=of a2] (a3) {Seuil 8 à 10\,g (déclencheur)};
+  \node[bloc, right=of a3] (a4) {Caractéristiques (pic, jerk, durée, énergie)};
+  \node[sortie, right=of a4] (a5) {Classifieur INT8 puis alerte BLE};
+  \foreach \i/\j in {a1/a2,a2/a3,a3/a4,a4/a5} \draw[fleche] (\i) -- (\j);
+  % Pipeline ECG
+  \node[bloc, below=7mm of a1] (b1) {MAX30003 (256\,Hz) et IMU (référence)};
+  \node[bloc, right=of b1] (b2) {Passe-bande 0,5 à 40\,Hz};
+  \node[bloc, right=of b2] (b3) {NLMS + auto-encodeur INT8 (garde-fou)};
+  \node[bloc, right=of b3] (b4) {Détection des pics R};
+  \node[sortie, right=of b4] (b5) {FC, HRV, SQI puis BLE};
+  \foreach \i/\j in {b1/b2,b2/b3,b3/b4,b4/b5} \draw[fleche] (\i) -- (\j);
+\end{tikzpicture}
+\caption{Pipelines de détection d'impact (haut) et de traitement de l'ECG (bas).}
+\label{fig:pipelines}
+\end{figure}
+
+\subsubsection*{Pipeline 1 : détection d'impact}
+\begin{enumerate}
+  \item \textbf{Prétraitement} : fenêtre glissante de 100\,ms (40 échantillons à 400\,Hz, pas de 25\,ms) ; calcul de la norme $|a|=\sqrt{a_x^2+a_y^2+a_z^2}$ ; retrait de la composante de gravité.
+  \item \textbf{Déclencheur} : si $|a|$ dépasse le seuil réglable (8 à 10\,g), un candidat d'impact est signalé. Le classifieur ne s'exécute qu'à ce moment, ce qui économise de l'énergie.
+  \item \textbf{Caractéristiques} (fenêtre de 200\,ms autour du pic) : accélération maximale, jerk maximal, durée au-dessus du seuil, énergie du choc, vitesse de rotation mesurée par l'IMU.
+  \item \textbf{Classifieur} : SVM ou arbre de décision quantifié INT8, qui distingue choc fort, choc léger, chute et course.
+  \item \textbf{Décision} : un choc fort déclenche une alerte transmise immédiatement.
+\end{enumerate}
+
+\subsubsection*{Pipeline 2 : ECG}
+\begin{enumerate}
+  \item \textbf{Acquisition} : ECG à 256\,Hz ; l'accélération de l'IMU (100\,Hz) est ré-échantillonnée à 256\,Hz par interpolation linéaire pour servir de référence de mouvement.
+  \item \textbf{Filtrage de base} : passe-bande 0,5 à 40\,Hz (filtre IIR d'ordre 2 en cascade).
+  \item \textbf{Débruitage (axe 2)} : filtre NLMS et auto-encodeur INT8 en parallèle ; un garde-fou revient à la sortie NLMS lorsque celle-ci contient un pic nettement plus grand que celui de l'auto-encodeur (section~7).
+  \item \textbf{Détection des pics R} : algorithme de type Pan-Tompkins simplifié (dérivation, mise au carré, intégration glissante, seuil adaptatif) \cite{pantompkins}.
+  \item \textbf{Indicateurs} : fréquence cardiaque $\mathrm{FC}=60/\overline{RR}$ (moyenne sur 8 battements), variabilité RMSSD (équation~\ref{eq:rmssd}) et indice de qualité du signal (SQI).
+\end{enumerate}
+\begin{equation}
+\mathrm{RMSSD}=\sqrt{\frac{1}{N-1}\sum_{i=1}^{N-1}\left(RR_{i+1}-RR_i\right)^2}
+\label{eq:rmssd}
+\end{equation}
+
+\subsection{Critères de déclenchement des alertes}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}YY@{}}
+\toprule
+\textbf{Alerte} & \textbf{Condition} & \textbf{Action} \\
+\midrule
+Impact fort & $|a|$ au-dessus du seuil et classe « choc fort » & Alerte immédiate transmise \\
+Impact suivi d'immobilité & Choc fort puis mouvement quasi nul pendant plus de 5\,s & Alerte prioritaire au staff médical (critère de conception, non validé cliniquement) \\
+Fréquence cardiaque élevée & FC au-dessus d'un seuil individuel configurable (par exemple 90\,\% de la FC maximale) pendant plus de 30\,s & Indicateur transmis \\
+Échauffement & Température cutanée au-dessus d'un seuil configurable (la mesure cutanée est inférieure à la température centrale) & Indicateur transmis \\
+Signal ECG non fiable & SQI insuffisant (électrode décollée, artefacts) & Alerte cardiaque inhibée, indicateur « signal non fiable » \\
+\bottomrule
+\end{tabularx}
+\caption{Critères de déclenchement des alertes en temps réel.}
+\label{tab:alertes}
+\end{table}
+
+Les alertes critiques sont transmises immédiatement. Les indicateurs (FC, HRV, température) sont envoyés périodiquement, environ une fois par seconde, et le signal brut n'est pas transmis.
+
+\subsection{Budget temporel et empreinte}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}p{9.3cm}>{\raggedleft\arraybackslash}p{7cm}@{}}
+\toprule
+\textbf{Étape} & \textbf{Durée (ms)} \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Pipeline d'impact}} \\
+Lecture de la FIFO de l'ADXL375 (400\,Hz) & $\approx 3$ \\
+Norme et comparaison au seuil & $< 0{,}1$ \\
+Fenêtre post-pic pour la caractérisation & 50 \\
+Caractéristiques et classifieur INT8 & $\approx 1$ \\
+Transmission BLE (créneau de réponse PAwR, section~5) & 10 à 30 \\
+\textbf{Total} & $\mathbf{64}$ à $\mathbf{84}$ (cible EX-04 : $< 100$) \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Pipeline ECG}} \\
+Fenêtre d'analyse (256 échantillons à 256\,Hz) & 1\,000 \\
+Filtre NLMS & $\approx 0{,}5$ \\
+Auto-encodeur INT8 (si activé) & 5 à 10 \\
+Détection des pics R et indicateurs & $\approx 1$ \\
+Transmission BLE (PAwR) & 10 à 30 \\
+\textbf{Total} & $\mathbf{\approx 1\,020}$ à $\mathbf{1\,040}$ (indicateur mis à jour chaque seconde) \\
+\bottomrule
+\end{tabular}
+\caption{Budget temporel des deux pipelines (estimations à valider par mesure).}
+\label{tab:latence}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}YYY@{}}
+\toprule
+\textbf{Traitement} & \textbf{Calcul} & \textbf{Mémoire} & \textbf{Durée à 128\,MHz} \\
+\midrule
+NLMS (32 coefficients) & 64 MAC par échantillon ($\approx 16$\,kMAC/s) & $\approx 0{,}3$\,ko & $\approx 0{,}5$\,ms par fenêtre \\
+Auto-encodeur INT8 & \aeMACs\,MMAC par fenêtre & $\approx 3$\,ko de poids, \aePeak\,ko d'activations (pic) & 5 à 10\,ms \\
+Classifieur d'impact (SVM ou arbre INT8) & $< 1$\,kMAC & $< 2$\,ko & $< 1$\,ms \\
+Tampons (FIFO, fenêtres) & --- & $\approx 5$\,ko & --- \\
+\bottomrule
+\end{tabularx}
+\caption{Coût de calcul et empreinte mémoire (estimations théoriques).}
+\label{tab:cout}
+\end{table}
+
+L'empreinte totale reste inférieure à 50\,ko de RAM, soit moins de 10\,\% des 512\,ko disponibles. Avec une inférence de l'auto-encodeur toutes les 0,5\,s (recouvrement de 50\,\%), le cœur applicatif est actif environ 2\,\% du temps pour ce traitement, ce qui est compatible avec la stratégie de basse consommation du bilan énergétique. Ces valeurs seront confirmées par une mesure du nombre de cycles sur carte de développement.
+
+\section{Dossier télécoms et antenne textile}
+
+\subsection{Choix de la technologie sans fil}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{2.6cm}YYYY@{}}
+\toprule
+ & \textbf{BLE 5.4} & \textbf{UWB} & \textbf{Wi-Fi HaLow} & \textbf{NB-IoT / LTE-M} \\
+\midrule
+Bande & 2,4\,GHz & 6,5 à 9\,GHz & 868/915\,MHz & Bandes cellulaires \\
+Latence & Faible (10 à 30\,ms) & Très faible & Moyenne & Élevée (secondes) \\
+Consommation & Très faible & Moyenne à élevée & Élevée & Élevée en émission \\
+Antenne & Compacte ($\lambda/2\approx6$\,cm) & Compacte, large bande & Plus grande ($\lambda\approx33$\,cm) & Grande, abonnement \\
+Multipoint & Étoile PAwR & Ancres de localisation & Infrastructure & Réseau cellulaire \\
+Verdict & \textbf{Retenu} & Option (localisation) & Écarté & Écarté \\
+\bottomrule
+\end{tabularx}
+\caption{Comparaison des technologies sans fil pour 15 à 22 joueurs.}
+\label{tab:radio}
+\end{table}
+
+Le \textbf{BLE 5.4 en étoile} est retenu \cite{btcore}. Le BLE Mesh est écarté, car son relayage par inondation rend la latence difficile à borner. L'UWB resterait pertinent pour localiser les joueurs, ce qu'aucune exigence ne demande. Le NB-IoT et le LTE-M sont mal adaptés à des alertes locales en stade (latence, abonnement, consommation d'émission).
+
+Pour le multipoint, le mode \emph{Periodic Advertising with Responses} (PAwR) du BLE 5.4 permet à la base de touche d'interroger les gilets dans des créneaux de réponse planifiés, sans connexion individuelle. Dans le pire cas, une alerte attend son créneau pendant un intervalle périodique de 30\,ms, ce qui respecte EX-06 ($<50$\,ms). La puissance d'émission est de 0\,dBm (le support du PAwR est à confirmer dans le SDK du nRF5340).
+
+\subsection{Antenne textile : patch micro-ruban}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{3.6cm}Y@{}}
+\toprule
+Fréquence centrale & 2,45\,GHz (bande ISM 2,400 à 2,4835\,GHz) \\
+Élément rayonnant & Patch en tissu conducteur argenté (type Shieldex) \\
+Substrat & Feutre, $\varepsilon_r\approx1{,}3$ (hypothèse dans la plage 1,2 à 1,4), $h=3$\,mm \\
+Plan de masse & Tissu conducteur, $80\times80$\,mm, côté corps \\
+Alimentation & Ligne micro-ruban 50\,$\Omega$ avec encoche (\emph{inset feed}) \\
+\bottomrule
+\end{tabularx}
+\caption{Spécification de l'antenne textile.}
+\label{tab:antenne}
+\end{table}
+
+Le dimensionnement suit les formules classiques du patch rectangulaire \cite{balanis} :
+{\small\begin{align*}
+W &= \frac{c}{2f}\sqrt{\frac{2}{\varepsilon_r+1}} \approx 57{,}1\ \text{mm}, &
+\varepsilon_{\mathrm{eff}} &= \frac{\varepsilon_r+1}{2}+\frac{\varepsilon_r-1}{2}\left(1+\frac{12h}{W}\right)^{-1/2} \approx 1{,}27,\\
+\Delta L &= 0{,}412\,h\,\frac{(\varepsilon_{\mathrm{eff}}+0{,}3)(W/h+0{,}264)}{(\varepsilon_{\mathrm{eff}}-0{,}258)(W/h+0{,}8)} \approx 1{,}9\ \text{mm}, &
+L &= \frac{c}{2f\sqrt{\varepsilon_{\mathrm{eff}}}}-2\Delta L \approx 50{,}6\ \text{mm}.
+\end{align*}}
+Le plan de masse doit dépasser le patch d'environ $6h$ de chaque côté, soit au moins $75\times69$\,mm ; on retient $80\times80$\,mm.
+
+\textbf{Bande passante.} Une estimation d'ordre de grandeur, $\mathrm{BW}\approx3{,}77\,\frac{\varepsilon_r-1}{\varepsilon_r^2}\frac{W}{L}\frac{h}{\lambda_0}$, donne environ 1,9\,\% soit 45\,MHz pour $h=3$\,mm. Les canaux BLE couvrent 2402 à 2480\,MHz (78\,MHz) : un substrat plus épais ($h=4{,}5$\,mm, environ 68\,MHz) est préférable, et l'ensemble sera validé par simulation électromagnétique.
+
+\subsection{Couplage avec le corps et transpiration}
+
+\begin{itemize}
+  \item \textbf{Corps} : le muscle a une permittivité élevée ($\varepsilon_r\approx52$). Le plan de masse placé côté peau blinde le patch : le champ reste confiné dans le feutre et le rayonnement part vers l'extérieur. Le désaccord résiduel vient des effets de bord.
+  \item \textbf{Transpiration} : le feutre absorbe l'humidité, son $\varepsilon_r$ augmente et la fréquence de résonance baisse ($f\propto1/\sqrt{\varepsilon_{\mathrm{eff}}}$). Le tableau~\ref{tab:desaccord} montre que de faibles variations dépassent déjà la bande passante : c'est le risque principal.
+  \item \textbf{Courbure du torse} : le patch est placé entre les omoplates (zone peu courbée), avec la longueur résonante $L$ orientée selon l'axe vertical, hypothèse à valider.
+  \item \textbf{Rendement} : on retient un gain porté de $-3$\,dBi (rendement estimé de 40 à 60\,\%, hypothèse de conception à valider par simulation).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$\Delta\varepsilon_r$ du feutre & $\varepsilon_{\mathrm{eff}}$ & Fréquence (GHz) & Décalage (MHz) \\
+\midrule
+0 & 1,27 & 2,450 & 0 \\
+$+0{,}05$ & 1,31 & 2,408 & $-42$ \\
+$+0{,}10$ & 1,36 & 2,368 & $-82$ \\
+$+0{,}20$ & 1,45 & 2,294 & $-156$ \\
+\bottomrule
+\end{tabular}
+\caption{Désaccord du patch selon l'humidité du feutre ($W$, $L$, $h$ fixes).}
+\label{tab:desaccord}
+\end{table}
+
+Les contre-mesures sont un laminage TPU ou un enrobage silicone hydrofuge du patch, un feutre à faible reprise d'humidité, et une fréquence de résonance conçue pour l'état légèrement humide (milieu de la plage de variation).
+
+\subsection{Bilan de liaison et SAR}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur} \\
+\midrule
+Puissance émise $P_t$ & 0\,dBm \\
+Gain du gilet porté $G_t$ & $-3$\,dBi \\
+Gain de la base de touche $G_r$ & $+2$\,dBi \\
+Pertes en espace libre à 50\,m (2,45\,GHz) & 74,2\,dB \\
+Pertes d'ombrage par le corps & 10\,dB \\
+\textbf{Puissance reçue} & $\mathbf{-85{,}2}$\,\textbf{dBm} \\
+Sensibilité BLE 1M (typique) & $-95$\,dBm \\
+\textbf{Marge de liaison} & \textbf{9,8\,dB} \\
+Marge avec PHY codée (sensibilité $\approx-103$\,dBm) & 17,8\,dB \\
+\bottomrule
+\end{tabular}
+\caption{Bilan de liaison à 50\,m.}
+\label{tab:liaison}
+\end{table}
+
+Les pertes en espace libre valent $20\log d+20\log f-27{,}55$ ($d$ en mètres, $f$ en MHz). La PHY codée augmente la marge au prix du débit, ce qui reste acceptable pour quelques indicateurs par seconde.
+
+\textbf{SAR.} La puissance rayonnée est au plus de 1\,mW. Même en supposant qu'elle soit entièrement absorbée dans 10\,g de tissu, on obtient $1\,\mathrm{mW}/0{,}010\,\mathrm{kg}=0{,}1$\,W/kg, soit 20 fois moins que la limite de 2\,W/kg \cite{icnirp}. L'exigence EX-09 est donc respectée avec une large marge.
+
+\section{Bilan énergétique et dimensionnement de la batterie}
+
+\subsection{Hypothèses et matrice de consommation}
+
+Les courants sont des valeurs indicatives tirées des fiches techniques, ramenées côté batterie : MAX30003 0,10\,mA, ICM-42688-P (6 axes, bas bruit) 0,90\,mA, ADXL375 0,15\,mA, TMP117 4\,\textmu A, chaîne de respiration 0,10\,mA ; nRF5340 en veille 5\,\textmu A et 4\,mA lorsque le cœur est actif. Le cœur est actif environ 4\,\% du temps (interruptions et FIFO 2\,\%, filtres et détections environ 0,6\,\%, auto-encodeur 1,5\,\%). La radio ajoute 6\,mA pendant 4\,\% du temps (synchronisation PAwR : environ 1,2\,ms toutes les 30\,ms). Le script \texttt{calculs.py} du dépôt reproduit tous les chiffres.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.1}
+\input{../simulation/python/resultats/tab_bilan.tex}
+\caption{Matrice de consommation dynamique (courant moyen en séance : \IMoy\,mA).}
+\label{tab:bilan}
+\end{table}
+
+Les capteurs représentent \partCapteurs\,\% du courant moyen, dont \partIMU\,\% pour la seule IMU : c'est le premier levier d'économie (mode basse consommation de l'IMU lorsque le joueur est immobile), bien avant le traitement.
+
+\subsection{Dimensionnement de la batterie et autonomie}
+
+La capacité minimale pour une séance de 8\,h avec 30\,\% de marge est $I_{\mathrm{moy}}\times 8\,\mathrm{h}\times1{,}3\approx\capMinHuit$\,mAh. On retient une batterie \textbf{Li-Po de 150\,mAh} (environ 3,5\,g), pour trois raisons : format standard, marge pour le froid et le vieillissement, recharge espacée. La capacité utile est de \capUtileNom\,mAh (profondeur de décharge de 85\,\%), et de \capUtilePire\,mAh dans le pire cas (froid $\times0{,}85$, vieillissement $\times0{,}80$). L'autonomie vaut donc \textbf{\autoNom\,h} en nominal et \textbf{\autoPire\,h} dans le pire cas, très au-dessus de la cible de 8\,h (EX-01). Avec deux séances de 2\,h par jour et une veille profonde de 3\,\textmu A, la recharge est nécessaire environ tous les \joursCharge\ jours dans le pire cas.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.1}
+\input{../simulation/python/resultats/tab_config.tex}
+\caption{Effet de la stratégie de débruitage sur le courant moyen et l'autonomie.}
+\label{tab:config}
+\end{table}
+
+Le tableau~\ref{tab:config} montre que l'auto-encodeur permanent ne coûte que \surcoutAEvsNLMS\,\% de courant de plus que le NLMS seul, et qu'un fonctionnement à 50\,\% du temps n'économiserait que \gainHybVsAE\,\%. Le choix du traitement se fait donc sur la qualité et la sûreté (section~7), pas sur l'énergie.
+
+\subsection{PMIC, recharge et gestion thermique}
+
+Le PMIC est de type BQ25120A (chargeur linéaire avec buck intégré et courant de repos de l'ordre du microampère, à confirmer dans la fiche technique), avec charge CC/CV, surveillance de température (NTC), protections contre la surtension, la surintensité et la sous-tension. La charge se fait hors du corps, par les contacts magnétiques en 5\,V, à 0,5\,C soit \chgCourant\,mA : environ \chgDuree\,h. Un chargeur linéaire dissipe alors \chgPuissance\,mW (échauffement de l'ordre de \chgDT\,K pour un pod de $40$\,cm\textsuperscript{2}), acceptable hors corps. En séance, la dissipation est d'environ 6\,mW, soit un échauffement de \runDT\,K : la gestion thermique du pod est négligeable.
+
+\section{Dossier d'innovation personnelle (axe 2)}
+
+\subsection{Problème et méthodes comparées}
+
+En sport collectif, les chocs et le frottement des électrodes sèches dégradent fortement l'ECG. Deux familles de solutions tiennent sur un MCU à ressources limitées : un filtre adaptatif qui exploite l'IMU comme référence de mouvement, et un auto-encodeur léger qui apprend à reconstruire un ECG propre sans référence.
+
+\textbf{Filtre NLMS.} Avec $d(n)$ l'ECG bruité et $\mathbf{x}(n)$ les $N$ dernières mesures de l'IMU :
+\begin{equation}
+e(n)=d(n)-\mathbf{w}^{\top}(n)\,\mathbf{x}(n),\qquad
+\mathbf{w}(n+1)=\mathbf{w}(n)+\mu\,\frac{e(n)\,\mathbf{x}(n)}{\mathbf{x}^{\top}(n)\mathbf{x}(n)+\varepsilon},
+\end{equation}
+où $e(n)$ est l'ECG débruité. Le coût est de $2N$ multiplications-accumulations par échantillon. Les paramètres retenus sont $N=\nlmsN$ et $\mu=\nlmsMu$, choisis par recherche sur grille sur un jeu de validation (la grille comprend $N\in\{16,32,64,128\}$ et $\mu$ de $5\cdot10^{-4}$ à 1).
+
+\textbf{Auto-encodeur 1D.} Trois convolutions à pas 2 (encodeur) suivies de trois suréchantillonnages et convolutions (décodeur), sur des fenêtres de 1\,s (256 échantillons) avec un recouvrement de 50\,\% et une reconstruction par recouvrement-addition. Le modèle compte \aeParams\ paramètres et \aeMACs\,MMAC par fenêtre. Après quantification INT8, le fichier TFLite pèse \aeTflite\,ko et le pic de mémoire d'activations est de \aePeak\,ko.
+
+\subsection{Protocole expérimental}
+
+Les résultats proviennent de \axeSource. L'artefact est construit à partir d'un signal de mouvement qui joue le rôle de la référence IMU : une part corrélée (chemin linéaire inconnu et terme non linéaire) et une part $\rho$ non corrélée à l'IMU (bruit de contact électrode-peau, invisible pour un filtre à référence). L'auto-encodeur est entraîné sur 60 enregistrements de 60\,s ($\rho\in[0,1]$, SNR d'entrée de $-3$ à 15\,dB) ; l'évaluation porte sur 20 enregistrements de 30\,s par SNR, jamais vus. Les métriques sont le SNR de sortie, la sensibilité (Se) et la précision positive (P+) de la détection des pics R (tolérance de 50\,ms), et le biais d'amplitude des pics R. Le code est reproductible (graine fixée, deux exécutions donnent des résultats identiques).
+
+\subsection{Résultats en conditions d'apprentissage}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\input{../simulation/python/resultats/tab_axe2.tex}
+\caption{SNR de sortie selon le SNR d'entrée ; détection des pics R et biais d'amplitude à 0\,dB d'entrée (Se : sensibilité, P+ : précision positive).}
+\label{tab:axe2}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.485\textwidth]{fig_snr.png}\hfill
+\includegraphics[width=0.485\textwidth]{fig_sensibilite.png}
+\caption{À gauche : SNR de sortie selon le SNR d'entrée. À droite : SNR de sortie à 6\,dB d'entrée selon la part $\rho$ d'artefact non corrélée à l'IMU.}
+\label{fig:snr}
+\end{figure}
+
+L'auto-encodeur gagne \gainAEzero\,dB à 0\,dB d'entrée et \gainAEsix\,dB à 6\,dB par rapport au passe-bande seul, contre \gainNLMSzero\,dB et \gainNLMSsix\,dB pour le NLMS. La quantification INT8 est quasiment sans perte (\pertequant\,dB à 6\,dB). Le gain du NLMS décroît quand $\rho$ augmente et s'annule lorsque l'artefact n'est plus corrélé à l'IMU (figure~\ref{fig:snr}, à droite), alors que l'auto-encodeur reste stable.
+
+Le SNR ne dit pas tout. À 0\,dB, l'auto-encodeur a la meilleure précision (P+ de \ppAEzero\,\%) mais une sensibilité plus faible (Se de \seAE\,\% contre \seNLMS\,\% pour le NLMS) et il écrase les pics R (biais de \biaisAE\,\%) ; à $-3$\,dB, sa sensibilité tombe à \seAEmtrois\,\% (\seNLMSmtrois\,\% pour le NLMS) avec un biais de \biaisAEmtrois\,\%. L'exigence EX-08 (gain d'au moins 6\,dB) est donc atteinte par l'auto-encodeur à 0\,dB d'entrée, et presque à 6\,dB, mais pas par le NLMS seul.
+
+\subsection{Test hors distribution et garde-fou}
+
+Pour mesurer le risque de l'auto-encodeur, on le teste sur des ECG contenant 20\,\% de battements ectopiques (larges, amples, sans onde P) qu'il n'a jamais vus (tableau~\ref{tab:ood}).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\input{../simulation/python/resultats/tab_ood.tex}
+\caption{Test hors distribution à 6\,dB d'entrée (battements ectopiques).}
+\label{tab:ood}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.485\textwidth]{fig_ood.png}\hfill
+\includegraphics[width=0.485\textwidth]{fig_nlms_mu.png}
+\caption{À gauche : un battement ectopique effacé par l'auto-encodeur (le garde-fou le restitue). À droite : réglage du NLMS sur la validation.}
+\label{fig:ood}
+\end{figure}
+
+L'auto-encodeur \emph{efface} ces battements (biais d'amplitude de \oodBiasEctAE\,\%, sensibilité de \oodSeAE\,\%), et son SNR global (\oodSnrAE\,dB) tombe sous celui du NLMS (\oodSnrNLMS\,dB). C'est le point faible d'un modèle qui reconstruit ce qu'il a appris : un rythme anormal peut être traité comme du bruit.
+
+\textbf{Garde-fou.} Le NLMS et l'auto-encodeur tournent en parallèle. Sur chaque bloc de 1\,s, on revient à la sortie NLMS si elle contient un pic plus de \grdRatio\ fois supérieur à celui de l'auto-encodeur ; le rapport est réglé sur la validation. Dans le test hors distribution, le SNR global passe à \oodSnrGrd\,dB (meilleur que le NLMS), la sensibilité à \oodSeGrd\,\% et le biais sur les battements ectopiques à \oodBiasEctGrd\,\%. En conditions d'apprentissage, il égale l'auto-encodeur à partir de 6\,dB (\grdSnrSix\,dB) mais perd du gain à 0\,dB (\grdSnrZero\,dB, soit +\gainGrdzero\,dB) car il revient au NLMS sur environ \grdFallbackIn\,\% des blocs (\grdFallbackOOD\,\% dans le test hors distribution). Il n'atteint donc pas EX-08 à 0\,dB : le compromis entre gain et robustesse est assumé.
+
+Un critère d'activation fondé sur l'énergie de l'IMU, optimisé sur la validation, se réduit à l'auto-encodeur permanent (\tauxAEhyb\,\% d'activité) : il n'apporte rien, et l'énergie économisée serait de toute façon faible (section~6).
+
+\subsection{Analyse critique et limites}
+
+\begin{itemize}
+  \item \textbf{Données synthétiques} : l'ECG synthétique est plus simple qu'un ECG réel, ce qui avantage l'auto-encodeur ; les gains absolus ne sont pas transposables. Le script \texttt{run\_axe2.py --source mitbih} permet de refaire l'expérience sur MIT-BIH (non testé dans l'environnement de développement) ; les chiffres de ce rapport seraient alors à remplacer.
+  \item \textbf{Référence IMU simulée} : le lien entre mouvement et artefact est imposé par le modèle ; sa valeur réelle ($\rho$) doit être mesurée sur un prototype.
+  \item \textbf{Sûreté} : l'auto-encodeur ne doit jamais être seul juge d'un rythme anormal. Le garde-fou limite le risque mais ne le supprime pas ; des pistes sont l'augmentation de données avec des morphologies variées, une perte pondérée sur le complexe QRS et un indicateur de confiance.
+  \item \textbf{Coût} : l'auto-encodeur ne pèse que quelques pour cent du courant (section~6) : on le retient pour la qualité du signal, avec le NLMS comme filet de sécurité. Les détections d'impact et les alertes critiques n'en dépendent pas.
+\end{itemize}
+
+\section{Intégration mécanique, lavabilité et ergonomie}
+
+\textbf{Stratégie retenue : pod amovible.} L'électronique est regroupée dans un pod encapsulé, retiré avant le lavage ; le textile (électrodes, pistes, patch de température, antenne) se lave seul. Le tableau~\ref{tab:pod} compare cette option à un module cousu et lavé avec le gilet.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}>{\bfseries}p{2.6cm}YY@{}}
+\toprule
+ & \textbf{Pod amovible (retenu)} & \textbf{Module cousu, lavé avec le gilet} \\
+\midrule
+Lavage & Le pod n'est jamais lavé & Exige une étanchéité totale et une batterie lavable \\
+Fiabilité & Contacts à surveiller (corrosion, sueur) & Pas de contacts, mais fatigue des pistes au lavage \\
+Confort et chocs & Pod rigide mais fin, entre les omoplates & Module cousu, plus difficile à protéger des chocs \\
+Maintenance & Remplacement du pod ou du textile séparément & Remplacement de l'ensemble \\
+\bottomrule
+\end{tabularx}
+\caption{Comparaison des stratégies d'intégration.}
+\label{tab:pod}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Connecteur} : pogo-pins magnétiques étanches, 8 à 10 contacts (2 électrodes et référence ECG, 2 fils du capteur de respiration, alimentation et I2C du patch de température), contacts plaqués or, détrompeur magnétique.
+  \item \textbf{Étanchéité (IP67)} : boîtier fermé par un joint silicone ; la résistance à l'immersion (1\,m, 30\,min) se vérifie selon la CEI 60529.
+  \item \textbf{Chocs} : encapsulage en résine ou silicone de la carte et de la batterie, plaque de mousse sous le pod, cartes à composants bas ; essai de choc de type CEI 60068-2-27 sur trois axes (niveau et durée à fixer selon le sport).
+  \item \textbf{Textile} : fil argenté cousu en serpentin avec décharge de traction, pistes laminées au TPU, électrodes en tissu conducteur ; lavage à 30\,\textdegree C, sans adoucissant, pour au moins 30 cycles (EX-06 de la section~1 à vérifier par essai).
+  \item \textbf{Ergonomie} : pod de faible épaisseur entre les omoplates, bords arrondis, bande thoracique élastique qui maintient le contact des électrodes.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Élément du pod} & \textbf{Masse estimée (g)} \\
+\midrule
+Carte électronique et composants & 6 \\
+Batterie Li-Po 150\,mAh & 3,5 \\
+Boîtier, joint et résine & 12 \\
+Connecteur magnétique & 2 \\
+Mousse d'amortissement & 1,5 \\
+\midrule
+\textbf{Total} & \textbf{25} (limite de 60\,g, EX-02) \\
+\bottomrule
+\end{tabular}
+\caption{Budget de masse du pod (estimations, à confirmer par pesée).}
+\label{tab:masse}
+\end{table}
+
+% =====================================================================
+%  RÉFÉRENCES
+% =====================================================================
+\begin{thebibliography}{99}
+\small
+\bibitem{max30003} Analog Devices (Maxim Integrated), \emph{MAX30003 : ultra-low-power, single-channel integrated biopotential AFE}, fiche technique.
+\bibitem{icm42688} TDK InvenSense, \emph{ICM-42688-P : 6-axis MotionTracking device}, fiche technique.
+\bibitem{adxl375} Analog Devices, \emph{ADXL375 : 3-axis, $\pm200$\,g digital accelerometer}, fiche technique.
+\bibitem{tmp117} Texas Instruments, \emph{TMP117 : high-accuracy, low-power digital temperature sensor}, fiche technique.
+\bibitem{nrf5340} Nordic Semiconductor, \emph{nRF5340 Product Specification}.
+\bibitem{stm32u5} STMicroelectronics, \emph{STM32U5 series : ultra-low-power Arm Cortex-M33 microcontrollers}, fiche technique.
+\bibitem{stm32n6} STMicroelectronics, \emph{STM32N6 series : Arm Cortex-M55 microcontrollers with Neural-ART accelerator}, fiche technique.
+\bibitem{esp32s3} Espressif Systems, \emph{ESP32-S3 Series Datasheet}.
+\bibitem{pantompkins} J.~Pan et W.~J.~Tompkins, « A real-time QRS detection algorithm », \emph{IEEE Trans. Biomed. Eng.}, vol.~32, n\textsuperscript{o}~3, pp.~230--236, 1985.
+\bibitem{btcore} Bluetooth SIG, \emph{Bluetooth Core Specification, version 5.4}, 2023.
+\bibitem{balanis} C.~A.~Balanis, \emph{Antenna Theory : Analysis and Design}, 4\textsuperscript{e} éd., Wiley, 2016.
+\bibitem{icnirp} ICNIRP, « Guidelines for limiting exposure to electromagnetic fields (100 kHz to 300 GHz) », \emph{Health Physics}, vol.~118, n\textsuperscript{o}~5, pp.~483--524, 2020.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,7 @@
+# Testé avec Python 3.12 : numpy 2.5, scipy 1.18, matplotlib 3.11, tensorflow 2.21 (Keras 3)
+numpy
+scipy
+matplotlib
+tensorflow>=2.16
+# Uniquement pour --source mitbih (téléchargement depuis PhysioNet) :
+wfdb

@@ -1,0 +1,50 @@
+{
+  "courants_mA": {
+    "mode_B": 1.4229999999999998,
+    "mode_C": 7.423,
+    "moyen_seance": 1.6629999999999998,
+    "configs": {
+      "NLMS seul": 1.603,
+      "NLMS + AE 50 % du temps (hypoth\u00e8se)": 1.6329999999999998,
+      "NLMS + AE permanent (garde-fou)": 1.6629999999999998
+    },
+    "veille_profonde": 0.003
+  },
+  "part_AE_hybride": 0.995952380952381,
+  "capacite_mAh": {
+    "min_8h": 17.295199999999998,
+    "utile_nominale": 127.5,
+    "utile_pire_cas": 86.7
+  },
+  "autonomie_h": {
+    "nominale": 76.66867107636801,
+    "pire_cas": 52.13469633193026,
+    "jours_entre_charges": 12.917163289630516
+  },
+  "charge": {
+    "courant_mA": 75.0,
+    "duree_h": 2.2,
+    "dissipation_mW": 97.49999999999999,
+    "dT_K": 2.4374999999999996
+  },
+  "thermique_seance_K": 0.15382749999999998,
+  "debit_octets_s": 4420,
+  "patch_mm": {
+    "W": 57.092131116753905,
+    "L": 50.64747916562623,
+    "eeff": 1.2674688994831893,
+    "BW_3mm_pct": 1.8482486801246312,
+    "BW_4_5mm_pct": 2.7723730201869463
+  },
+  "desaccord_MHz": {
+    "0.05": -41.98029910151799,
+    "0.1": -81.87403129894611,
+    "0.2": -156.0528465424828
+  },
+  "liaison_50m": {
+    "FSPL_dB": 74.21272177401103,
+    "Prx_dBm": -85.21272177401103,
+    "marge_dB": 9.78727822598897,
+    "SAR_borne_W_kg": 0.1
+  }
+}

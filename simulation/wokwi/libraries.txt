@@ -1,0 +1,5 @@
+PubSubClient
+DHT sensor library
+Adafruit Unified Sensor
+Adafruit BusIO
+Adafruit MPU6050
